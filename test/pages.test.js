@@ -25,6 +25,9 @@ before(async () => {
   cpSync(MODULE, join(root, 'modules', 'pages'), { recursive: true, filter: (src) => !/[\\/]test([\\/]|$)/.test(src) });
   cpSync(join(REPO, 'package.json'), join(root, 'package.json'));
   // A theme without a "pages" section, a theme that overrides the home template, and a theme with its own template.
+  mkdirSync(join(root, 'themes', 'night', 'public'), { recursive: true });
+  writeFileSync(join(root, 'themes', 'night', 'theme.json'), JSON.stringify({ name: 'night', title: 'Night', version: '1.0.0' }));
+  for (const f of ['site.css', 'admin.css']) writeFileSync(join(root, 'themes', 'night', 'public', f), 'body {}');
   mkdirSync(join(root, 'themes', 'plain', 'public'), { recursive: true });
   writeFileSync(join(root, 'themes', 'plain', 'theme.json'), JSON.stringify({ name: 'plain', title: 'Plain', version: '1.0.0', kind: ['site'] }));
   mkdirSync(join(root, 'themes', 'own', 'views', 'pages'), { recursive: true });
@@ -392,7 +395,7 @@ test('the preview shows any page in its language, with the site theme, for admin
   assert.equal(r.status, 200);
   assert.match(r.text, /<title>Draft RU<\/title>/);
   assert.match(r.text, /<p>Preview body<\/p>/);
-  assert.match(r.text, /<html lang="ru">/);
+  assert.match(r.text, /<html lang="ru"/);
   assert.match(r.text, /\/themes\/default\/site\.css/, 'the site theme, not the admin one');
   assert.match(r.headers['x-robots-tag'], /noindex/);
   assert.equal((await call('/ru/secret')).status, 404, 'still not public');
@@ -403,14 +406,14 @@ test('the preview shows any page in its language, with the site theme, for admin
 });
 
 // --- themes ----------------------------------------------------------------------------------------------------
-test('theme switch: the dark theme inherits the templates, a theme without the section falls back, an own template is offered', async () => {
+test('theme switch: a theme without views inherits the templates, a theme without the section falls back, an own template is offered', async () => {
   await wipe();
   try {
-    await useTheme('dark');
-    assert.match((await call('/admin/pages/new?template=home', as(admin))).text, /name="f_hero_title"/, 'dark inherits the default templates');
+    await useTheme('night');
+    assert.match((await call('/admin/pages/new?template=home', as(admin))).text, /name="f_hero_title"/, 'night inherits the default templates');
     await make({ slug: 'dark-page', title: 'Dark page', f_body: '<p>In dark</p>' });
     const page = await call('/en/dark-page');
-    assert.match(page.text, /\/themes\/dark\/site\.css/);
+    assert.match(page.text, /\/themes\/night\/site\.css/);
     assert.match(page.text, /<p>In dark<\/p>/);
 
     await useTheme('plain');
@@ -449,7 +452,7 @@ test('theme switch: the dark theme inherits the templates, a theme without the s
 test('labels come from the theme in the admin language, falling back to English and then the field name', async () => {
   const ru = await call('/admin/pages/new?template=home', { headers: { Cookie: `${admin}; lang=ru` } });
   assert.match(ru.text, /Heading/, 'the theme has only English labels');
-  assert.match(ru.text, /<html lang="ru">/);
+  assert.match(ru.text, /<html lang="ru"/);
 });
 
 // --- review fixes ----------------------------------------------------------------------------------------------
