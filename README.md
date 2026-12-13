@@ -27,6 +27,10 @@ When the template of a page is changed, the fields of the new template appear af
 
 Security note: `html` fields are output without escaping. Only admins can edit pages, so the risk is the admin's own HTML (and a stolen admin session); there is no sanitiser. Do not give the admin role to people you do not trust with the site's markup. Everything else (title, description, text, textarea, url) goes through the escaping engine.
 
+## Site menu
+
+Each page has "Show in the site menu" (`show_in_menu`), "Menu order" (`menu_order`, whole number 0-999, default 0) and an optional "Menu label" (`menu_title`, up to 60 characters; the page title is used when empty). The module registers a menu provider: published pages of the request language with the flag set, ordered by menu order and then title, at `/<lang>/<slug>` (`/<slug>` with one language; a home page with the flag is `/<lang>` or `/`). Drafts and shadowed pages are never listed. A copy to another language starts outside the menu. The core limits the menu to 12 items.
+
 ## Caveats
 
 - Changing a slug does not create a redirect: the old address becomes a 404.

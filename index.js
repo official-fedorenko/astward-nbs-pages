@@ -61,6 +61,7 @@ export default async function register(app) {
       action: page ? `/admin/pages/${page.id}` : '/admin/pages',
       isNew: !page,
       slug: src.slug ?? '', description: src.description ?? '', pageTitle: src.title ?? '', published: Boolean(src.published),
+      showInMenu: Boolean(src.show_in_menu), menuOrder: String(src.menu_order ?? 0), menuTitle: src.menu_title ?? '',
       lang: src.lang ?? (config.langs.includes(req.query.lang) ? req.query.lang : config.defaultLang),
       langOptions: config.langs.map((c) => ({ code: c, selected: c === (src.lang ?? (config.langs.includes(req.query.lang) ? req.query.lang : config.defaultLang)) })),
       templates: tpls.map((t) => ({ key: t.key, title: label(t.title, req.lang, t.key), selected: t.key === tpl?.key })),
@@ -87,8 +88,12 @@ export default async function register(app) {
     const title = oneLine(b.title);
     const description = oneLine(b.description);
     const published = b.published === '1' ? 1 : 0;
+    const showInMenu = b.show_in_menu === '1' ? 1 : 0;
+    const orderText = str(b.menu_order).trim();
+    const menuOrder = orderText === '' ? 0 : Number(orderText);
+    const menuTitle = oneLine(b.menu_title);
     const typed = tpl ? readFields(tpl, b) : { values: {}, fields: {}, error: null };
-    const input = { values: typed.values, page: { slug, lang, title: str(b.title), description: str(b.description), published, template: tpl?.key ?? '' } };
+    const input = { values: typed.values, page: { slug, lang, title: str(b.title), description: str(b.description), published, template: tpl?.key ?? '', show_in_menu: showInMenu, menu_order: orderText, menu_title: str(b.menu_title) } };
     const slugError = checkSlug(slug, { routePaths: app.routePaths(), langs: config.langs });
     let error = null;
     if (!tpl) error = tpls.length ? 'bad_template' : 'no_template';
@@ -97,11 +102,13 @@ export default async function register(app) {
     else if (!title) error = 'title_required';
     else if (title.length > LIMITS.title) error = 'title_long';
     else if (description.length > LIMITS.description) error = 'description_long';
+    else if (!/^\d{0,3}$/.test(orderText) || !Number.isInteger(menuOrder) || menuOrder > 999) error = 'bad_menu_order';
+    else if (menuTitle.length > LIMITS.menuTitle) error = 'menu_title_long';
     else error = typed.error;
     if (error) return { error, input };
     const merged = mergeFields(tpl, stored, typed.fields);
     if (merged.error) return { error: merged.error, input };
-    return { row: { slug, lang, title, description, template: tpl.key, fields: merged.json, published }, input };
+    return { row: { slug, lang, title, description, template: tpl.key, fields: merged.json, published, show_in_menu: showInMenu, menu_order: menuOrder, menu_title: menuTitle }, input };
   }
 
   const isUnique = (err) => /UNIQUE/i.test(String(err?.message));
@@ -161,11 +168,11 @@ export default async function register(app) {
   router.get('/admin/pages', async (req, res) => {
     const n = Number(req.query.page);
     const pageNo = Number.isSafeInteger(n) && n >= 1 && n <= 100000 ? n : 1;
-    const rows = await db.sqlite.all('SELECT id, slug, lang, title, template, published, updated_at FROM pages ORDER BY slug, lang LIMIT ? OFFSET ?', [PAGE_SIZE + 1, (pageNo - 1) * PAGE_SIZE]);
+    const rows = await db.sqlite.all('SELECT id, slug, lang, title, template, published, show_in_menu, menu_order, updated_at FROM pages ORDER BY slug, lang LIMIT ? OFFSET ?', [PAGE_SIZE + 1, (pageNo - 1) * PAGE_SIZE]);
     const tpls = await templatesFor();
     const routePaths = app.routePaths();
     const pages = rows.slice(0, PAGE_SIZE).map((p) => ({
-      id: p.id,
+      id: p.id, inMenu: p.show_in_menu === 1, menuOrder: p.menu_order,
       shadowed: p.published === 1 && p.slug !== '' && checkSlug(p.slug, { routePaths, langs: config.langs }) !== null, slug: p.slug || '/', lang: p.lang, title: p.title, published: p.published === 1,
       template: label(tpls.find((t) => t.key === p.template)?.title, req.lang, p.template),
       updated: fmt(p.updated_at), url: publicPath(p),
@@ -187,8 +194,8 @@ export default async function register(app) {
     const now = Date.now();
     let id;
     try {
-      id = (await db.sqlite.run('INSERT INTO pages (slug, lang, title, description, template, fields, published, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        [row.slug, row.lang, row.title, row.description, row.template, row.fields, row.published, now, now])).lastId;
+      id = (await db.sqlite.run('INSERT INTO pages (slug, lang, title, description, template, fields, published, show_in_menu, menu_order, menu_title, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [row.slug, row.lang, row.title, row.description, row.template, row.fields, row.published, row.show_in_menu, row.menu_order, row.menu_title, now, now])).lastId;
     } catch (err) {
       if (!isUnique(err)) throw err;
       return render(req, res, 'admin/page-edit', { ...(await formModel(req, { tpls, input, templateKey: input.page.template })), code: 'exists' }, 409);
@@ -214,8 +221,8 @@ export default async function register(app) {
     const again = async (code, status) => render(req, res, 'admin/page-edit', { ...(await formModel(req, { page, tpls, input, templateKey: input.page.template })), code }, status);
     if (error) return again(error, 400);
     try {
-      await db.sqlite.run('UPDATE pages SET slug = ?, lang = ?, title = ?, description = ?, template = ?, fields = ?, published = ?, updated_at = ? WHERE id = ?',
-        [row.slug, row.lang, row.title, row.description, row.template, row.fields, row.published, Date.now(), page.id]);
+      await db.sqlite.run('UPDATE pages SET slug = ?, lang = ?, title = ?, description = ?, template = ?, fields = ?, published = ?, show_in_menu = ?, menu_order = ?, menu_title = ?, updated_at = ? WHERE id = ?',
+        [row.slug, row.lang, row.title, row.description, row.template, row.fields, row.published, row.show_in_menu, row.menu_order, row.menu_title, Date.now(), page.id]);
     } catch (err) {
       if (!isUnique(err)) throw err;
       return again('exists', 409);
@@ -267,6 +274,15 @@ export default async function register(app) {
     await app.audit({ userId: req.user.id, action: 'pages.create', target: String(id), details: { slug: page.slug, lang, copyOf: page.id }, req });
     return back(res, `/admin/pages/${id}/edit`, 'copied');
   }, opts);
+
+  // The site menu: published pages of the request language that ask for it (shadowed pages are unreachable: skipped).
+  app.addMenuProvider(async (req) => {
+    const rows = await db.sqlite.all("SELECT slug, title, menu_title FROM pages WHERE published = 1 AND show_in_menu = 1 AND lang = ? ORDER BY menu_order, title, id", [req.lang]);
+    const routePaths = app.routePaths();
+    return rows
+      .filter((r) => checkSlug(r.slug, { routePaths, langs: config.langs }) === null)
+      .map((r) => ({ title: (r.menu_title || r.title).slice(0, LIMITS.menuTitle), url: localizedPath(config, req.lang, r.slug ? `/${r.slug}` : '/') }));
+  });
 
   app.adminLinks.push({ href: '/admin/pages', key: 'pages.nav' });
 }

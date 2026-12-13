@@ -26,6 +26,12 @@
 {{#if isHtml}}<textarea id="f_{{name}}" name="f_{{name}}" rows="14" spellcheck="false">{{value}}</textarea>{{/if}}
 {{/each}}
 {{#if hasFields}}<p class="hint">{{t 'pages.fields_hint'}}</p>{{/if}}
+<label><input type="checkbox" name="show_in_menu" value="1"{{#if showInMenu}} checked="checked"{{/if}}> {{t 'pages.field.show_in_menu'}}</label>
+<label for="f-menu-order">{{t 'pages.field.menu_order'}}</label>
+<input type="text" id="f-menu-order" name="menu_order" value="{{menuOrder}}" inputmode="numeric" maxlength="3">
+<label for="f-menu-title">{{t 'pages.field.menu_title'}}</label>
+<input type="text" id="f-menu-title" name="menu_title" value="{{menuTitle}}" maxlength="60">
+<p class="hint">{{t 'pages.field.menu_hint'}}</p>
 <label><input type="checkbox" name="published" value="1"{{#if published}} checked="checked"{{/if}}> {{t 'pages.field.published'}}</label>
 <button type="submit">{{t 'pages.save'}}</button>
 </form>

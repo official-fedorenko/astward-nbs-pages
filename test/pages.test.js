@@ -125,7 +125,7 @@ test('fields: cleaning by type, limits and merging with hidden fields', () => {
 // --- migration and loading -------------------------------------------------------------------------------------
 test('the migration creates the table with the unique slug and language pair', async () => {
   const cols = (await db.sqlite.all('PRAGMA table_info(pages)')).map((c) => c.name);
-  assert.deepEqual(cols, ['id', 'slug', 'lang', 'title', 'description', 'template', 'fields', 'published', 'created_at', 'updated_at']);
+  assert.deepEqual(cols, ['id', 'slug', 'lang', 'title', 'description', 'template', 'fields', 'published', 'created_at', 'updated_at', 'show_in_menu', 'menu_order', 'menu_title']);
   const id = await make({ slug: 'dup-page' });
   assert.ok(id > 0);
   const again = await post('/admin/pages', { slug: 'dup-page', lang: 'en', template: 'page', title: 'X' });
@@ -546,5 +546,56 @@ test('two concurrent creates of the same slug and language: one succeeds, one ge
   const codes = (await Promise.all([post('/admin/pages', form), post('/admin/pages', form)])).map((r) => r.status).sort();
   assert.deepEqual(codes, [303, 409]);
   assert.equal((await db.sqlite.get("SELECT COUNT(*) AS n FROM pages WHERE slug = 'race'")).n, 1);
+  await wipe();
+});
+
+// --- site menu -------------------------------------------------------------------------------------------------
+const menuLinks = (html) => [...(/<nav class="site-menu"[^>]*>(.*?)<\/nav>/s.exec(html)?.[1] ?? '').matchAll(/<a href="([^"]*)"( aria-current="page")?>([^<]*)<\/a>/g)].map((m) => `${m[3]}|${m[1]}${m[2] ? '|current' : ''}`);
+
+test('the menu: order, language, drafts, shadowed pages, home entry, label and title fallback, current page', async () => {
+  await wipe();
+  await make({ slug: 'zeta', title: 'Zeta', show_in_menu: '1', menu_order: '2' });
+  await make({ slug: 'alpha', title: 'Alpha', show_in_menu: '1', menu_order: '2' });
+  await make({ slug: 'first', title: 'First page', show_in_menu: '1', menu_order: '1', menu_title: 'Start <here>' });
+  await make({ slug: 'plain', title: 'Plain, not in menu' });
+  await make({ slug: 'drafty', title: 'Draft', published: '', show_in_menu: '1' });
+  await make({ slug: 'russian', lang: 'ru', title: 'Only RU', show_in_menu: '1' });
+  await make({ slug: '', template: 'home', title: 'Home page', show_in_menu: '1', menu_order: '0', f_hero_title: 'H' });
+  const now = Date.now();
+  await db.sqlite.run("INSERT INTO pages (slug, lang, title, template, fields, published, show_in_menu, created_at, updated_at) VALUES ('files', 'en', 'Shadowed', 'page', '{}', 1, 1, ?, ?)", [now, now]);
+  const html = (await call('/en/alpha')).text;
+  assert.deepEqual(menuLinks(html), ['Home page|/en', 'Start &lt;here&gt;|/en/first', 'Alpha|/en/alpha|current', 'Zeta|/en/zeta']);
+  assert.deepEqual(menuLinks((await call('/en')).text).slice(0, 1), ['Home page|/en|current']);
+  assert.deepEqual(menuLinks((await call('/ru/russian')).text), ['Only RU|/ru/russian|current']);
+  assert.ok(!(await call('/admin', as(admin))).text.includes('site-menu'), 'the admin has no site menu');
+  assert.match((await call('/admin/pages', as(admin))).text, /in menu \(2\)/);
+  await wipe();
+});
+
+test('no menu items: no nav element', async () => {
+  await wipe();
+  assert.ok(!(await call('/en')).text.includes('class="site-menu"'), 'no items: no nav');
+  await wipe();
+});
+
+test('menu fields: validated on save, kept on reload, copy to another language is not in the menu', async () => {
+  await wipe();
+  const base = { slug: 'mf-page', lang: 'en', template: 'page', title: 'T' };
+  for (const [over, text] of [[{ menu_order: '1000' }, 'whole number from 0 to 999'], [{ menu_order: '-1' }, 'whole number'], [{ menu_order: 'x' }, 'whole number'], [{ menu_order: '1.5' }, 'whole number'], [{ menu_title: 'x'.repeat(61) }, 'menu label is too long']]) {
+    const r = await post('/admin/pages', { ...base, ...over });
+    assert.equal(r.status, 400, JSON.stringify(over));
+    assert.ok(r.text.includes(text), JSON.stringify(over));
+  }
+  const keep = await post('/admin/pages', { ...base, reload: '1', show_in_menu: '1', menu_order: '7', menu_title: 'Typed label' });
+  assert.match(keep.text, /name="show_in_menu" value="1" checked="checked"/);
+  assert.match(keep.text, /name="menu_order" value="7"/);
+  assert.match(keep.text, /name="menu_title" value="Typed label"/);
+  const id = await make({ ...base, show_in_menu: '1', menu_order: '', menu_title: '  Label  ' });
+  const row = await db.sqlite.get('SELECT show_in_menu, menu_order, menu_title FROM pages WHERE id = ?', [id]);
+  assert.deepEqual({ ...row }, { show_in_menu: 1, menu_order: 0, menu_title: 'Label' });
+  const copy = await post(`/admin/pages/${id}/duplicate`, { lang: 'ru' });
+  assert.equal((await db.sqlite.get('SELECT show_in_menu FROM pages WHERE id = ?', [idFrom(copy)])).show_in_menu, 0);
+  await post(`/admin/pages/${id}`, { ...base, published: '1' });
+  assert.equal((await db.sqlite.get('SELECT show_in_menu FROM pages WHERE id = ?', [id])).show_in_menu, 0, 'an unchecked box turns it off');
   await wipe();
 });

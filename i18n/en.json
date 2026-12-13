@@ -50,5 +50,13 @@
   "pages.msg.same_lang": "Choose another language.",
   "pages.shadowed": "shadowed: a route or language code now uses this address, the page is not reachable",
   "pages.reload_hint": "After choosing another template, press the button: the fields of that template are shown and what you typed is kept for fields with the same name. Nothing is saved until you press Save.",
-  "pages.msg.reloaded": "Fields updated for the chosen template. Nothing is saved yet."
+  "pages.msg.reloaded": "Fields updated for the chosen template. Nothing is saved yet.",
+  "pages.col.menu": "Menu",
+  "pages.in_menu": "in menu",
+  "pages.field.show_in_menu": "Show in the site menu",
+  "pages.field.menu_order": "Menu order (0-999)",
+  "pages.field.menu_title": "Menu label",
+  "pages.field.menu_hint": "The menu shows published pages of the same language, by order and then by title. The label is optional: the page title is used when it is empty.",
+  "pages.msg.bad_menu_order": "The menu order must be a whole number from 0 to 999.",
+  "pages.msg.menu_title_long": "The menu label is too long (60 characters at most)."
 }
