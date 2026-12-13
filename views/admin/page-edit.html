@@ -1,5 +1,4 @@
 {{layout 'admin'}}
-{{> admin-nav}}
 <h1>{{t 'pages.page-edit.title'}}</h1>
 <p><a href="/admin/pages">&larr; {{t 'pages.pages-list.title'}}</a>{{#unless isNew}} | <a href="/admin/pages/{{page.id}}/preview">{{t 'pages.preview'}}</a>{{/unless}}</p>
 {{#if noTemplates}}<p class="error">{{t 'pages.msg.no_template'}}</p>{{/if}}
