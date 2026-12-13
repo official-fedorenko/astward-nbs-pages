@@ -1,0 +1,18 @@
+{{layout 'admin'}}
+{{> admin-nav}}
+<h1>{{t 'pages.pages-list.title'}}</h1>
+<p><a class="button" href="/admin/pages/new">{{t 'pages.new'}}</a></p>
+{{#if hasPages}}
+<table>
+<tr><th>{{t 'pages.col.slug'}}</th><th>{{t 'pages.col.lang'}}</th><th>{{t 'pages.col.title'}}</th><th>{{t 'pages.col.template'}}</th><th>{{t 'pages.col.state'}}</th><th>{{t 'pages.col.updated'}}</th><th></th></tr>
+{{#each pages}}
+<tr>
+<td>{{#if published}}<a href="{{url}}">{{slug}}</a>{{else}}{{slug}}{{/if}}</td><td>{{lang}}</td><td>{{title}}</td><td>{{template}}</td>
+<td>{{#if published}}{{t 'pages.state.published'}}{{else}}{{t 'pages.state.draft'}}{{/if}}</td><td>{{updated}}</td>
+<td><a href="/admin/pages/{{id}}/edit">{{t 'pages.edit'}}</a> <a href="/admin/pages/{{id}}/preview">{{t 'pages.preview'}}</a> <a href="/admin/pages/{{id}}/delete">{{t 'pages.delete'}}</a></td>
+</tr>
+{{/each}}
+</table>
+{{else}}
+<p>{{t 'pages.empty'}}</p>
+{{/if}}

@@ -1,0 +1,44 @@
+{{layout 'admin'}}
+{{> admin-nav}}
+<h1>{{t 'pages.page-edit.title'}}</h1>
+<p><a href="/admin/pages">&larr; {{t 'pages.pages-list.title'}}</a>{{#unless isNew}} | <a href="/admin/pages/{{page.id}}/preview">{{t 'pages.preview'}}</a>{{/unless}}</p>
+{{#if noTemplates}}<p class="error">{{t 'pages.msg.no_template'}}</p>{{/if}}
+{{#if templateMissing}}<p class="error">{{t 'pages.template_missing'}}</p>{{/if}}
+{{#if isNew}}
+<form method="get" action="/admin/pages/new">
+<label for="tpl-pick">{{t 'pages.field.template'}}</label>
+<select id="tpl-pick" name="template">{{#each templates}}<option value="{{key}}"{{#if selected}} selected="selected"{{/if}}>{{title}}</option>{{/each}}</select>
+<input type="hidden" name="lang" value="{{lang}}">
+<button type="submit">{{t 'pages.show_fields'}}</button>
+</form>
+{{/if}}
+<form method="post" action="{{action}}">
+<label for="f-template">{{t 'pages.field.template'}}</label>
+<select id="f-template" name="template">{{#each templates}}<option value="{{key}}"{{#if selected}} selected="selected"{{/if}}>{{title}}</option>{{/each}}</select>
+<label for="f-lang">{{t 'pages.field.lang'}}</label>
+<select id="f-lang" name="lang">{{#each langOptions}}<option value="{{code}}"{{#if selected}} selected="selected"{{/if}}>{{code}}</option>{{/each}}</select>
+<label for="f-slug">{{t 'pages.field.slug'}}</label>
+<input type="text" id="f-slug" name="slug" value="{{slug}}" maxlength="64">
+<p class="hint">{{t 'pages.field.slug_hint'}}</p>
+<label for="f-title">{{t 'pages.field.title'}}</label>
+<input type="text" id="f-title" name="title" value="{{pageTitle}}" maxlength="200" required="required">
+<label for="f-description">{{t 'pages.field.description'}}</label>
+<input type="text" id="f-description" name="description" value="{{description}}" maxlength="300">
+{{#each fields}}
+<label for="f_{{name}}">{{label}}</label>
+{{#if isText}}<input type="text" id="f_{{name}}" name="f_{{name}}" value="{{value}}">{{/if}}
+{{#if isUrl}}<input type="text" id="f_{{name}}" name="f_{{name}}" value="{{value}}" inputmode="url">{{/if}}
+{{#if isTextarea}}<textarea id="f_{{name}}" name="f_{{name}}" rows="6">{{value}}</textarea>{{/if}}
+{{#if isHtml}}<textarea id="f_{{name}}" name="f_{{name}}" rows="14" spellcheck="false">{{value}}</textarea>{{/if}}
+{{/each}}
+{{#if hasFields}}<p class="hint">{{t 'pages.fields_hint'}}</p>{{/if}}
+<label><input type="checkbox" name="published" value="1"{{#if published}} checked="checked"{{/if}}> {{t 'pages.field.published'}}</label>
+<button type="submit">{{t 'pages.save'}}</button>
+</form>
+{{#if hasCopyLangs}}
+<h2>{{t 'pages.duplicate'}}</h2>
+<form method="post" action="/admin/pages/{{page.id}}/duplicate">
+<select name="lang" aria-label="{{t 'pages.field.lang'}}">{{#each copyLangs}}<option value="{{code}}">{{code}}</option>{{/each}}</select>
+<button type="submit">{{t 'pages.duplicate'}}</button>
+</form>
+{{/if}}

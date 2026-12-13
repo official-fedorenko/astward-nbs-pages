@@ -1,0 +1,5 @@
+{{layout 'admin'}}
+{{> admin-nav}}
+<h1>{{t 'pages.page-delete.title'}}</h1>
+<p>{{t 'pages.delete.confirm' slug=slug lang=lang title=pageTitle}}</p>
+<form method="post" action="/admin/pages/{{page.id}}/delete"><button type="submit">{{t 'pages.delete'}}</button> <a href="/admin/pages/{{page.id}}/edit">{{t 'pages.cancel'}}</a></form>
