@@ -27,10 +27,16 @@ When the template of a page is changed, the fields of the new template appear af
 
 Security note: `html` fields are output without escaping. Only admins can edit pages, so the risk is the admin's own HTML (and a stolen admin session); there is no sanitiser. Do not give the admin role to people you do not trust with the site's markup. Everything else (title, description, text, textarea, url) goes through the escaping engine.
 
+## Caveats
+
+- Changing a slug does not create a redirect: the old address becomes a 404.
+- `html` fields are trusted, admin-only content, output raw. The template sets no Content-Security-Policy, so nothing limits what such HTML (or a script in it) can do.
+- A published page whose slug later collides with a route or a language code is marked "shadowed" in the admin list; it is not reachable until the slug is changed.
+
 ## Slugs and limits
 
 - Slug: `^[a-z0-9][a-z0-9-]{0,63}$`, one level, or empty for the home page.
-- Refused: service and module names (`api`, `admin`, `login`, `files`, `themes`, `health`, ...), the language codes of the site, every two-letter slug, and the first segment of any registered route. A page can never shadow a route or a static file: the core asks the pages only when no route and no static file matched.
+- Refused: service and module names (`api`, `admin`, `login`, `files`, `themes`, `health`, ...), the language codes of the site, every two- or three-letter slug, and the first segment of any registered route. A page can never shadow a route or a static file: the core asks the pages only when no route and no static file matched.
 - Title 200 characters, description 300, a field value 100 KB, at most 50 fields, 1 MB of fields per page.
 
 ## Core hooks used

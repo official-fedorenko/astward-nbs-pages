@@ -3,10 +3,10 @@
 import { localizedPath } from '../../core/lang.js';
 import { SLUG_RE, LIMITS, checkSlug, oneLine, readFields, parseStored, mergeFields } from './lib/validate.js';
 
-const MESSAGES = new Set(['ok', 'saved', 'deleted', 'copied', 'not_found', 'bad_slug', 'reserved', 'bad_lang', 'bad_template', 'no_template', 'title_required', 'title_long', 'description_long', 'field_long', 'bad_url', 'too_big', 'exists', 'same_lang']);
+const MESSAGES = new Set(['ok', 'saved', 'deleted', 'copied', 'not_found', 'bad_slug', 'reserved', 'bad_lang', 'bad_template', 'no_template', 'title_required', 'title_long', 'description_long', 'field_long', 'bad_url', 'too_big', 'exists', 'same_lang', 'reloaded']);
 const OK_MESSAGES = new Set(['ok', 'saved', 'deleted', 'copied']);
 const BODY_LIMIT = 4 * 1024 * 1024; // form encoding can triple the size of non-ASCII text
-const LIST_LIMIT = 500;
+const PAGE_SIZE = 50;
 const fmt = (ms) => (ms ? new Date(ms).toISOString().slice(0, 16).replace('T', ' ') : '');
 const str = (v) => (typeof v === 'string' ? v : '');
 const pageId = (v) => { const n = Number(v); return Number.isSafeInteger(n) && n >= 1 ? n : null; };
@@ -55,7 +55,7 @@ export default async function register(app) {
     const stored = page ? parseStored(page.fields) : {};
     const key = templateKey ?? page?.template ?? tpls[0]?.key;
     const tpl = tpls.find((t) => t.key === key) ?? tpls[0];
-    const values = input?.values ?? stored;
+    const values = input ? { ...stored, ...input.values } : stored;
     const src = input?.page ?? page ?? {};
     return {
       page: page ? { id: page.id } : null,
@@ -111,12 +111,18 @@ export default async function register(app) {
   /** Renders a page with the template of the site theme; false if the theme has no template at all. */
   async function renderPage(req, res, page) {
     const tpls = await templatesFor();
-    const tpl = tpls.find((t) => t.key === page.template) ?? tpls[0];
+    const tpl = tpls.find((t) => t.key === page.template); // a template the theme no longer has: not renderable
     if (!tpl) return false;
     const stored = parseStored(page.fields);
     const fields = {};
     for (const f of tpl.fields) fields[f.name] = stored[f.name] ?? '';
-    await app.render(req, res, tpl.view, { title: page.title, description: page.description, fields, slug: page.slug });
+    try {
+      await app.render(req, res, tpl.view, { title: page.title, description: page.description, fields, slug: page.slug });
+    } catch (err) {
+      if (res.headersSent) throw err;
+      app.log.error(`pages: cannot render page ${page.id} with view "${tpl.view}": ${err.message}`);
+      return false; // a missing view file: the stock home page or a 404, never a 500
+    }
     return true;
   }
 
@@ -154,14 +160,18 @@ export default async function register(app) {
 
   // --- admin ---------------------------------------------------------------------------------------------------
   router.get('/admin/pages', async (req, res) => {
-    const rows = await db.sqlite.all('SELECT id, slug, lang, title, template, published, updated_at FROM pages ORDER BY slug, lang LIMIT ?', [LIST_LIMIT]);
+    const n = Number(req.query.page);
+    const pageNo = Number.isSafeInteger(n) && n >= 1 && n <= 100000 ? n : 1;
+    const rows = await db.sqlite.all('SELECT id, slug, lang, title, template, published, updated_at FROM pages ORDER BY slug, lang LIMIT ? OFFSET ?', [PAGE_SIZE + 1, (pageNo - 1) * PAGE_SIZE]);
     const tpls = await templatesFor();
-    const pages = rows.map((p) => ({
-      id: p.id, slug: p.slug || '/', lang: p.lang, title: p.title, published: p.published === 1,
+    const routePaths = app.routePaths();
+    const pages = rows.slice(0, PAGE_SIZE).map((p) => ({
+      id: p.id,
+      shadowed: p.published === 1 && p.slug !== '' && checkSlug(p.slug, { routePaths, langs: config.langs }) !== null, slug: p.slug || '/', lang: p.lang, title: p.title, published: p.published === 1,
       template: label(tpls.find((t) => t.key === p.template)?.title, req.lang, p.template),
       updated: fmt(p.updated_at), url: publicPath(p),
     }));
-    return render(req, res, 'admin/pages-list', { pages, hasPages: pages.length > 0 });
+    return render(req, res, 'admin/pages-list', { pages, hasPages: pages.length > 0, page: pageNo, prev: pageNo - 1, next: pageNo + 1, hasPrev: pageNo > 1, hasNext: rows.length > PAGE_SIZE });
   }, opts);
 
   router.get('/admin/pages/new', async (req, res) => {
@@ -173,6 +183,7 @@ export default async function register(app) {
   router.post('/admin/pages', async (req, res) => {
     const tpls = await templatesFor();
     const { error, row, input } = readInput(req, tpls, {});
+    if (req.body?.reload === '1') return render(req, res, 'admin/page-edit', { ...(await formModel(req, { tpls, input, templateKey: input.page.template })), code: 'reloaded' });
     if (error) return render(req, res, 'admin/page-edit', { ...(await formModel(req, { tpls, input, templateKey: input.page.template })), code: error }, 400);
     const now = Date.now();
     let id;
@@ -200,6 +211,7 @@ export default async function register(app) {
     if (!page) return back(res, '/admin/pages', 'not_found');
     const tpls = await templatesFor();
     const { error, row, input } = readInput(req, tpls, parseStored(page.fields));
+    if (req.body?.reload === '1') return render(req, res, 'admin/page-edit', { ...(await formModel(req, { page, tpls, input, templateKey: input.page.template })), code: 'reloaded' });
     const again = async (code, status) => render(req, res, 'admin/page-edit', { ...(await formModel(req, { page, tpls, input, templateKey: input.page.template })), code }, status);
     if (error) return again(error, 400);
     try {

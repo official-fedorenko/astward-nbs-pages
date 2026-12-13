@@ -47,5 +47,8 @@
   "pages.msg.bad_url": "A link must be a relative path like /about or an address starting with http://, https:// or mailto:.",
   "pages.msg.too_big": "The page is too big (1 MB at most).",
   "pages.msg.exists": "A page with this address already exists in this language.",
-  "pages.msg.same_lang": "Choose another language."
+  "pages.msg.same_lang": "Choose another language.",
+  "pages.shadowed": "shadowed: a route or language code now uses this address, the page is not reachable",
+  "pages.reload_hint": "After choosing another template, press the button: the fields of that template are shown and what you typed is kept for fields with the same name. Nothing is saved until you press Save.",
+  "pages.msg.reloaded": "Fields updated for the chosen template. Nothing is saved yet."
 }

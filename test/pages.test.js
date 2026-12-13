@@ -87,9 +87,9 @@ const useTheme = (name) => app.themes.select('site', name);
 test('slugs: the format, reserved words, language codes and routes of other modules', () => {
   const ctx = { routePaths: ['/', '/files', '/shop/:id', '/:lang'], langs: ['en', 'ru'] };
   assert.equal(checkSlug('', ctx), null, 'the empty slug is the home page');
-  for (const ok of ['about', 'about-us', 'a', '2024', 'x'.repeat(64), 'faq']) assert.equal(checkSlug(ok, ctx), null, ok);
+  for (const ok of ['about', 'about-us', 'a', '2024', 'x'.repeat(64), 'about2']) assert.equal(checkSlug(ok, ctx), null, ok);
   for (const bad of ['About', '-x', 'a b', 'a/b', 'a.b', 'x'.repeat(65), 'ä', '../x', 'a_b']) assert.equal(checkSlug(bad, ctx), 'bad_slug', bad);
-  for (const reserved of ['api', 'admin', 'login', 'files', 'health', 'themes', 'scheduler', 'ws', 'en', 'ru', 'de', 'zz', 'shop', 'sitemap']) assert.equal(checkSlug(reserved, ctx), 'reserved', reserved);
+  for (const reserved of ['api', 'admin', 'login', 'files', 'health', 'themes', 'scheduler', 'ws', 'en', 'ru', 'de', 'zz', 'faq', 'abc', 'shop', 'sitemap']) assert.equal(checkSlug(reserved, ctx), 'reserved', reserved);
 });
 
 test('urls: relative paths and http, https, mailto only', () => {
@@ -118,12 +118,12 @@ test('fields: cleaning by type, limits and merging with hidden fields', () => {
 test('the migration creates the table with the unique slug and language pair', async () => {
   const cols = (await db.sqlite.all('PRAGMA table_info(pages)')).map((c) => c.name);
   assert.deepEqual(cols, ['id', 'slug', 'lang', 'title', 'description', 'template', 'fields', 'published', 'created_at', 'updated_at']);
-  const id = await make({ slug: 'dup' });
+  const id = await make({ slug: 'dup-page' });
   assert.ok(id > 0);
-  const again = await post('/admin/pages', { slug: 'dup', lang: 'en', template: 'page', title: 'X' });
+  const again = await post('/admin/pages', { slug: 'dup-page', lang: 'en', template: 'page', title: 'X' });
   assert.equal(again.status, 409);
   assert.match(again.text, /already exists/);
-  assert.equal((await make({ slug: 'dup', lang: 'ru' })) > 0, true, 'the same slug in another language is fine');
+  assert.equal((await make({ slug: 'dup-page', lang: 'ru' })) > 0, true, 'the same slug in another language is fine');
   await wipe();
 });
 
@@ -213,12 +213,12 @@ test('validation: every refusal shows the form again with what was typed', async
 
 test('the stored page keeps the typed text safe: a title with markup is escaped in the admin and on the site', async () => {
   await wipe();
-  const id = await make({ slug: 'xss', title: '<script>alert(1)</script>', description: '"><img src=x>', f_body: 'b' });
+  const id = await make({ slug: 'xss-page', title: '<script>alert(1)</script>', description: '"><img src=x>', f_body: 'b' });
   assert.ok(id);
   const edit = await call(`/admin/pages/${id}/edit`, as(admin));
   assert.ok(!edit.text.includes('<script>alert(1)</script>'));
   assert.match(edit.text, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
-  const site = await call('/en/xss');
+  const site = await call('/en/xss-page');
   assert.equal(site.status, 200);
   assert.ok(!site.text.includes('<script>alert(1)</script>'));
   assert.ok(!site.text.includes('<img src=x>'));
@@ -413,17 +413,17 @@ test('theme switch: the dark theme inherits the templates, a theme without the s
     const land = await call('/en/land');
     assert.match(land.text, /<p class="slogan">Just &lt;do&gt; it<\/p>/);
 
-    // The theme changes back: the page keeps its template key, which is gone. The page still renders with the first template
+    // The theme changes back: the page keeps its template key, which is gone. The page is not rendered (404)
     // and the admin shows a warning instead of crashing.
     await useTheme('default');
-    const gone = await call('/en/land');
-    assert.equal(gone.status, 200);
+    assert.equal((await call('/en/land')).status, 404, 'a template the theme lacks is not rendered with another one');
     const edit = await call(`/admin/pages/${id}/edit`, as(admin));
     assert.equal(edit.status, 200);
     assert.match(edit.text, /not available in the current theme/);
     assert.match(edit.text, /name="f_hero_title"/, 'the fields of the first available template are shown');
     // Saving with another template keeps the values of the fields that are no longer shown.
     assert.equal((await post(`/admin/pages/${id}`, { slug: 'land', lang: 'en', template: 'page', title: 'Land', published: '1', f_body: '<p>Now</p>' })).status, 303);
+    assert.equal((await call('/en/land')).status, 200, 'renderable again after choosing an available template');
     assert.deepEqual(JSON.parse((await db.sqlite.get('SELECT fields FROM pages WHERE id = ?', [id])).fields), { body: '<p>Now</p>', slogan: 'Just <do> it' });
     assert.match((await call(`/admin/pages/${id}/edit`, as(admin))).text, /name="f_body"/);
     assert.ok(!/name="f_slogan"/.test((await call(`/admin/pages/${id}/edit`, as(admin))).text), 'hidden');
@@ -437,4 +437,101 @@ test('labels come from the theme in the admin language, falling back to English 
   const ru = await call('/admin/pages/new?template=home', { headers: { Cookie: `${admin}; lang=ru` } });
   assert.match(ru.text, /Heading/, 'the theme has only English labels');
   assert.match(ru.text, /<html lang="ru">/);
+});
+
+// --- review fixes ----------------------------------------------------------------------------------------------
+const rawPost = (path, form, headers = {}) => new Promise((resolve, reject) => {
+  const data = new URLSearchParams(form).toString();
+  const req = http.request({ port, host: '127.0.0.1', path, method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Content-Length': Buffer.byteLength(data), Cookie: admin, ...headers } }, (res) => {
+    res.resume(); res.on('end', () => resolve(res.statusCode));
+  });
+  req.on('error', reject);
+  req.end(data);
+});
+
+test('a missing theme view file never gives a 500: the stock home page or a 404', async () => {
+  await wipe();
+  const dir = join(root, 'themes', 'ghost');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'theme.json'), JSON.stringify({ name: 'ghost', title: 'Ghost', version: '1.0.0', kind: ['site'], pages: { templates: { phantom: { title: { en: 'Phantom' }, view: 'pages/phantom', fields: [] } } } }));
+  app.themes.rescan();
+  try {
+    await useTheme('ghost');
+    await make({ slug: '', template: 'phantom', title: 'Home' });
+    await make({ slug: 'boo-page', template: 'phantom', title: 'Boo' });
+    assert.equal((await call('/en/boo-page')).status, 404);
+    const home = await call('/en');
+    assert.equal(home.status, 200);
+    assert.match(home.text, /class="hero"/, 'the stock home page');
+    assert.equal((await call(`/admin/pages/${(await db.sqlite.get("SELECT id FROM pages WHERE slug = 'boo-page'")).id}/preview`, as(admin))).status, 303, 'the preview says there is nothing to render');
+  } finally {
+    await useTheme('default');
+    await wipe();
+  }
+});
+
+test('shadowed pages are marked in the admin list', async () => {
+  await wipe();
+  const now = Date.now();
+  await db.sqlite.run("INSERT INTO pages (slug, lang, title, template, fields, published, created_at, updated_at) VALUES ('files', 'en', 'Shadowed', 'page', '{}', 1, ?, ?), ('fine-page', 'en', 'Fine', 'page', '{}', 1, ?, ?), ('abc', 'ru', 'Abc', 'page', '{}', 0, ?, ?)", [now, now, now, now, now, now]);
+  const html = (await call('/admin/pages', as(admin))).text;
+  const rows = html.split('<tr>').filter((r) => /Shadowed|Fine|Abc/.test(r));
+  assert.equal(rows.length, 3);
+  assert.match(rows.find((r) => r.includes('Shadowed')), /shadowed: a route/);
+  assert.ok(!/shadowed: a route/.test(rows.find((r) => r.includes('Fine'))));
+  assert.ok(!/shadowed: a route/.test(rows.find((r) => r.includes('Abc'))), 'drafts are not flagged');
+  await wipe();
+});
+
+test('one template select; the reload button keeps typed values and saves nothing', async () => {
+  await wipe();
+  const form = (await call('/admin/pages/new?template=page', as(admin))).text;
+  assert.equal((form.match(/<select[^>]*name="template"/g) ?? []).length, 1);
+  assert.match(form, /name="reload" value="1"/);
+  const r = await post('/admin/pages', { reload: '1', slug: 'typed', lang: 'en', template: 'home', title: 'Typed title', description: 'Typed desc', f_hero_title: 'Kept heading', f_body: 'dropped' });
+  assert.equal(r.status, 200);
+  assert.match(r.text, /Nothing is saved yet/);
+  assert.match(r.text, /value="Typed title"/);
+  assert.match(r.text, /value="Kept heading"/);
+  assert.match(r.text, /name="f_button_url"/, 'fields of the chosen template');
+  assert.ok(!/name="f_body"/.test(r.text));
+  assert.equal((await db.sqlite.get('SELECT COUNT(*) AS n FROM pages')).n, 0);
+  const id = await make({ slug: 'swap', title: 'Swap', f_body: '<p>stored</p>' });
+  const e = await post(`/admin/pages/${id}`, { reload: '1', slug: 'swap', lang: 'en', template: 'home', title: 'Changed', f_hero_title: 'H' });
+  assert.match(e.text, /value="Changed"/);
+  assert.equal((await db.sqlite.get('SELECT title FROM pages WHERE id = ?', [id])).title, 'Swap', 'not saved');
+  await wipe();
+});
+
+test('the list is paginated, 50 per page', async () => {
+  await wipe();
+  const now = Date.now();
+  for (let i = 0; i < 120; i++) await db.sqlite.run("INSERT INTO pages (slug, lang, title, template, fields, published, created_at, updated_at) VALUES (?, 'en', ?, 'page', '{}', 0, ?, ?)", [`p${String(i).padStart(3, '0')}-x`, `Title ${i}`, now, now]);
+  const rows = (html) => (html.match(/\/edit"/g) ?? []).length;
+  const one = (await call('/admin/pages', as(admin))).text;
+  assert.equal(rows(one), 50);
+  assert.match(one, /href="\?page=2"/);
+  assert.equal(rows((await call('/admin/pages?page=3', as(admin))).text), 20);
+  assert.ok(!/href="\?page=4"/.test((await call('/admin/pages?page=3', as(admin))).text));
+  assert.equal(rows((await call('/admin/pages?page=abc', as(admin))).text), 50, 'a bad page number means page 1');
+  await wipe();
+});
+
+test('CSRF: a POST without Origin, Referer and Sec-Fetch-Site is rejected', async () => {
+  await wipe();
+  const form = { slug: 'csrf-x', lang: 'en', template: 'page', title: 'T' };
+  assert.equal(await rawPost('/admin/pages', form), 403);
+  assert.equal(await rawPost('/admin/pages', form, { 'Sec-Fetch-Site': 'cross-site' }), 403);
+  assert.equal((await db.sqlite.get('SELECT COUNT(*) AS n FROM pages')).n, 0);
+  assert.equal(await rawPost('/admin/pages', form, { 'Sec-Fetch-Site': 'same-origin' }), 303);
+  await wipe();
+});
+
+test('two concurrent creates of the same slug and language: one succeeds, one gets 409', async () => {
+  await wipe();
+  const form = { slug: 'race', lang: 'en', template: 'page', title: 'T' };
+  const codes = (await Promise.all([post('/admin/pages', form), post('/admin/pages', form)])).map((r) => r.status).sort();
+  assert.deepEqual(codes, [303, 409]);
+  assert.equal((await db.sqlite.get("SELECT COUNT(*) AS n FROM pages WHERE slug = 'race'")).n, 1);
+  await wipe();
 });

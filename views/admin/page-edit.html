@@ -4,17 +4,11 @@
 <p><a href="/admin/pages">&larr; {{t 'pages.pages-list.title'}}</a>{{#unless isNew}} | <a href="/admin/pages/{{page.id}}/preview">{{t 'pages.preview'}}</a>{{/unless}}</p>
 {{#if noTemplates}}<p class="error">{{t 'pages.msg.no_template'}}</p>{{/if}}
 {{#if templateMissing}}<p class="error">{{t 'pages.template_missing'}}</p>{{/if}}
-{{#if isNew}}
-<form method="get" action="/admin/pages/new">
-<label for="tpl-pick">{{t 'pages.field.template'}}</label>
-<select id="tpl-pick" name="template">{{#each templates}}<option value="{{key}}"{{#if selected}} selected="selected"{{/if}}>{{title}}</option>{{/each}}</select>
-<input type="hidden" name="lang" value="{{lang}}">
-<button type="submit">{{t 'pages.show_fields'}}</button>
-</form>
-{{/if}}
 <form method="post" action="{{action}}">
 <label for="f-template">{{t 'pages.field.template'}}</label>
 <select id="f-template" name="template">{{#each templates}}<option value="{{key}}"{{#if selected}} selected="selected"{{/if}}>{{title}}</option>{{/each}}</select>
+<button type="submit" name="reload" value="1">{{t 'pages.show_fields'}}</button>
+<p class="hint">{{t 'pages.reload_hint'}}</p>
 <label for="f-lang">{{t 'pages.field.lang'}}</label>
 <select id="f-lang" name="lang">{{#each langOptions}}<option value="{{code}}"{{#if selected}} selected="selected"{{/if}}>{{code}}</option>{{/each}}</select>
 <label for="f-slug">{{t 'pages.field.slug'}}</label>
