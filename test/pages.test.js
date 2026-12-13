@@ -314,7 +314,7 @@ test('the home page: the stock one without a published page, then the page of th
   assert.match(home.text, /<title>Welcome<\/title>/);
   assert.match(home.text, /<h1>Hello &lt;world&gt;<\/h1>/, 'text fields are escaped');
   assert.match(home.text, /<p class="lead pre">Line one\nLine two<\/p>/);
-  assert.match(home.text, /<a class="button" href="\/en\/about">Go<\/a>/);
+  assert.match(home.text, /<a class="button big" href="\/en\/about">Go<\/a>/);
   assert.equal((await call('/en', { method: 'HEAD' })).status, 200);
   const ru = await call('/ru');
   assert.match(ru.text, /class="hero"/);
