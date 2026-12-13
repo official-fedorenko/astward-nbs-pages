@@ -3,7 +3,6 @@
 import { localizedPath } from '../../core/lang.js';
 import { SLUG_RE, LIMITS, checkSlug, oneLine, readFields, parseStored, mergeFields } from './lib/validate.js';
 
-const MESSAGES = new Set(['ok', 'saved', 'deleted', 'copied', 'not_found', 'bad_slug', 'reserved', 'bad_lang', 'bad_template', 'no_template', 'title_required', 'title_long', 'description_long', 'field_long', 'bad_url', 'too_big', 'exists', 'same_lang', 'reloaded']);
 const OK_MESSAGES = new Set(['ok', 'saved', 'deleted', 'copied']);
 const BODY_LIMIT = 4 * 1024 * 1024; // form encoding can triple the size of non-ASCII text
 const PAGE_SIZE = 50;
@@ -22,7 +21,7 @@ export default async function register(app) {
   const publicPath = (page) => localizedPath(config, page.lang, page.slug ? `/${page.slug}` : '/');
 
   const render = (req, res, view, data = {}, status = 200) => {
-    const code = MESSAGES.has(req.query.msg) ? req.query.msg : (data.code ?? null);
+    const code = data.code ?? null; // a form re-render; redirects use res.flash
     return app.render(req, res, view, {
       title: app.t(req.lang, `pages.${view.split('/')[1]}.title`),
       message: code ? app.t(req.lang, `pages.msg.${code}`) : '',
@@ -36,7 +35,7 @@ export default async function register(app) {
       ...data,
     }, { status });
   };
-  const back = (res, to, msg) => res.redirect(`${to}?msg=${msg}`, 303);
+  const back = (res, to, msg) => { res.flash(OK_MESSAGES.has(msg) ? 'ok' : 'error', `pages.msg.${msg}`); res.redirect(to, 303); };
 
   async function loadPage(id) {
     return id === null ? undefined : db.sqlite.get('SELECT * FROM pages WHERE id = ?', [id]);

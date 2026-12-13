@@ -72,6 +72,14 @@ async function login(name) {
   const r = await call('/login', { method: 'POST', form: { login: name, password: name === 'admin' ? 'admin-pass-1' : 'long-enough-1' } });
   return (r.headers['set-cookie'] ?? []).find((c) => c.startsWith('sid='))?.split(';')[0];
 }
+const flashCookie = (r) => (r.headers['set-cookie'] ?? []).find((c) => c.startsWith('flash='))?.split(';')[0];
+/** Follows a redirect with its flash cookie and returns the page; the toast text is in its HTML. */
+const follow = async (r, cookie = admin) => {
+  const f = flashCookie(r);
+  assert.ok(f, 'the redirect sets a flash cookie');
+  return call(r.headers.location, { headers: { Cookie: `${cookie}; ${f}` } });
+};
+const toast = (page, type, text) => assert.match(page.text, new RegExp(`class="toast ${type}"[^]*?${text}`));
 const as = (cookie) => ({ headers: { Cookie: cookie } });
 const post = (path, form, cookie = admin) => call(path, { method: 'POST', form, headers: { Cookie: cookie } });
 const idFrom = (r) => Number(/\/admin\/pages\/(\d+)\/edit/.exec(r.headers.location)?.[1]);
@@ -158,9 +166,9 @@ test('create, edit, publish, delete: forms, audit log and messages', async () =>
   const row = await db.sqlite.get('SELECT * FROM pages WHERE id = ?', [id]);
   assert.deepEqual([row.slug, row.lang, row.title, row.template, row.published, row.description], ['about', 'en', 'About us', 'page', 0, 'All about us']);
   assert.deepEqual(JSON.parse(row.fields), { body: '<p>Hello</p>' });
-  const edit = await call(`/admin/pages/${id}/edit?msg=saved`, as(admin));
+  const edit = await call(`/admin/pages/${id}/edit`, as(admin));
   assert.match(edit.text, /value="about"/);
-  assert.match(edit.text, /Saved\./);
+  assert.doesNotMatch(edit.text, /class="toast/);
   assert.match(edit.text, /&lt;p&gt;Hello&lt;\/p&gt;/, 'the stored HTML is escaped inside the textarea');
   assert.match((await call('/admin/pages', as(admin))).text, /About us/);
 
@@ -175,14 +183,18 @@ test('create, edit, publish, delete: forms, audit log and messages', async () =>
   assert.match(confirm.text, new RegExp(`action="/admin/pages/${id}/delete"`));
   assert.ok(await db.sqlite.get('SELECT 1 FROM pages WHERE id = ?', [id]), 'a GET does not delete');
   const del = await post(`/admin/pages/${id}/delete`, {});
-  assert.equal(del.headers.location, '/admin/pages?msg=deleted');
+  assert.equal(del.headers.location, '/admin/pages');
+  toast(await follow(del), 'ok', 'Page deleted\.');
   assert.equal(await db.sqlite.get('SELECT 1 FROM pages WHERE id = ?', [id]), undefined);
 
   const actions = (await db.sqlite.all("SELECT action, target FROM audit_log WHERE action LIKE 'pages.%' AND target = ? ORDER BY id", [String(id)])).map((l) => l.action);
   assert.deepEqual(actions, ['pages.create', 'pages.update', 'pages.publish', 'pages.update', 'pages.update', 'pages.unpublish', 'pages.delete']);
-  assert.equal((await post('/admin/pages/999/delete', {})).headers.location, '/admin/pages?msg=not_found');
-  assert.equal((await post('/admin/pages/abc/delete', {})).headers.location, '/admin/pages?msg=not_found');
-  assert.equal((await call('/admin/pages/999/edit', as(admin))).headers.location, '/admin/pages?msg=not_found');
+  for (const r of [await post('/admin/pages/999/delete', {}), await post('/admin/pages/abc/delete', {}), await call('/admin/pages/999/edit', as(admin))]) {
+    assert.equal(r.headers.location, '/admin/pages');
+    toast(await follow(r), 'error', 'Page not found\.');
+  }
+  // An old ?msg= URL shows nothing; the failure path above showed an error toast.
+  assert.doesNotMatch((await call('/admin/pages?msg=ok', as(admin))).text, /class="toast/);
 });
 
 test('validation: every refusal shows the form again with what was typed', async () => {
@@ -230,12 +242,13 @@ test('duplicate to another language: a draft copy, no overwrite, bad languages r
   const id = await make({ slug: 'dupe', title: 'Original', f_body: '<p>Body</p>' });
   const copy = await post(`/admin/pages/${id}/duplicate`, { lang: 'ru' });
   assert.equal(copy.status, 303);
-  assert.match(copy.headers.location, /msg=copied$/);
+  assert.match(copy.headers.location, /^\/admin\/pages\/\d+\/edit$/);
+  toast(await follow(copy), 'ok', 'Copied as a draft');
   const row = await db.sqlite.get('SELECT * FROM pages WHERE id = ?', [idFrom(copy)]);
   assert.deepEqual([row.slug, row.lang, row.title, row.published, row.fields], ['dupe', 'ru', 'Original', 0, '{"body":"<p>Body</p>"}']);
-  assert.match((await post(`/admin/pages/${id}/duplicate`, { lang: 'ru' })).headers.location, /msg=exists$/);
-  assert.match((await post(`/admin/pages/${id}/duplicate`, { lang: 'en' })).headers.location, /msg=same_lang$/);
-  assert.match((await post(`/admin/pages/${id}/duplicate`, { lang: 'de' })).headers.location, /msg=bad_lang$/);
+  for (const [lang, text] of [['ru', 'already exists'], ['en', 'Choose another language'], ['de', 'Unknown language']]) {
+    toast(await follow(await post(`/admin/pages/${id}/duplicate`, { lang })), 'error', text);
+  }
   assert.match((await call(`/admin/pages/${id}/edit`, as(admin))).text, /action="\/admin\/pages\/\d+\/duplicate"/);
   await wipe();
 });
@@ -385,7 +398,7 @@ test('the preview shows any page in its language, with the site theme, for admin
   assert.equal((await call('/ru/secret')).status, 404, 'still not public');
   assert.equal((await call(`/admin/pages/${id}/preview`, as(user))).status, 403);
   assert.equal((await call(`/admin/pages/${id}/preview`)).status, 302);
-  assert.equal((await call('/admin/pages/9999/preview', as(admin))).headers.location, '/admin/pages?msg=not_found');
+  assert.equal((await call('/admin/pages/9999/preview', as(admin))).headers.location, '/admin/pages');
   await wipe();
 });
 
