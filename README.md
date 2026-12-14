@@ -1,6 +1,6 @@
 # pages
 
-Editable public pages for node-base-server, including the home page. Content lives in SQLite and is edited in the admin; the look comes from the active site theme. Requires the `auth` and `admin` modules. SQLite only.
+Editable public pages for astward-nbs, including the home page. Content lives in SQLite and is edited in the admin; the look comes from the active site theme. Requires the `auth` and `admin` modules. SQLite only.
 
 ## How it works
 
