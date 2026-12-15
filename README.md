@@ -12,7 +12,7 @@ Editable public pages for astward-nbs, including the home page. Content lives in
 
 ## Admin
 
-`/admin/pages` (admin role): list, create, edit (the form is built from the chosen template), preview, delete (a confirmation page, then POST), copy to another language (as a draft). Every change is written to the action log: `pages.create`, `pages.update`, `pages.delete`, `pages.publish`, `pages.unpublish`. The "Pages" link is added to the admin menu through `app.adminLinks`.
+`/admin/pages` (admin role): list, create, edit (the form is built from the chosen template), preview, delete (a confirmation page, then POST), copy to another language (as a draft). Every change is written to the action log: `pages.create`, `pages.update`, `pages.delete`, `pages.publish`, `pages.unpublish`. The "Pages" link is added to the admin menu through `app.adminLinks` in the `content` section (`section: 'content'`; requires core 0.5.0, which groups the menu by section and builds it itself).
 
 When the template of a page is changed, the fields of the new template appear after saving. Values of fields the new template does not have stay in the stored JSON (hidden) and come back if the old template is chosen again.
 

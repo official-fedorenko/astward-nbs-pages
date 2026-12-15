@@ -154,6 +154,7 @@ test('admin access: a guest is redirected, a user gets 403, the menu links to th
   assert.match(list.text, /href="\/admin\/pages"[^>]*>Pages</);
   assert.match((await call('/admin/log', as(admin))).text, /href="\/admin\/pages"/, 'the link is on the other admin pages too');
   assert.match(list.headers['x-robots-tag'], /noindex/);
+  assert.deepEqual(app.adminLinks.filter((l) => l.href === '/admin/pages'), [{ href: '/admin/pages', key: 'pages.nav', section: 'content' }], 'the link carries its menu section');
 });
 
 test('create, edit, publish, delete: forms, audit log and messages', async () => {
