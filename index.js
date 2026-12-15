@@ -283,5 +283,5 @@ export default async function register(app) {
       .map((r) => ({ title: (r.menu_title || r.title).slice(0, LIMITS.menuTitle), url: localizedPath(config, req.lang, r.slug ? `/${r.slug}` : '/') }));
   });
 
-  app.adminLinks.push({ href: '/admin/pages', key: 'pages.nav', section: 'content' }); // core 0.5 groups the menu; an older core ignores the key
+  app.adminLinks.push({ href: '/admin/pages', key: 'pages.nav', section: 'content' }); // the section needs core 0.5.0, which builds the grouped menu
 }
