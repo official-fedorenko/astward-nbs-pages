@@ -31,7 +31,6 @@ export default async function register(app) {
       uiLangs: config.langs.map((c) => ({ code: c, current: c === req.lang })),
       hasUiLangs: config.langs.length > 1,
       here: req.path,
-      extraLinks: app.adminLinks.map((l) => ({ href: l.href, label: app.t(req.lang, l.key) })),
       ...data,
     }, { status });
   };
@@ -284,5 +283,5 @@ export default async function register(app) {
       .map((r) => ({ title: (r.menu_title || r.title).slice(0, LIMITS.menuTitle), url: localizedPath(config, req.lang, r.slug ? `/${r.slug}` : '/') }));
   });
 
-  app.adminLinks.push({ href: '/admin/pages', key: 'pages.nav' });
+  app.adminLinks.push({ href: '/admin/pages', key: 'pages.nav', section: 'content' }); // core 0.5 groups the menu; an older core ignores the key
 }
